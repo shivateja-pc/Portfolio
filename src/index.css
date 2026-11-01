@@ -1,0 +1,241 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-bg: #0a0a0a;
+}
+
+/* GitHub graph surface tokens */
+:root {
+  --cell-empty: rgb(255 255 255 / 0.06);
+  --card: transparent;
+  --grad-from: rgb(255 255 255 / 0.04);
+  --grad-to: rgb(255 255 255 / 0.01);
+  --card-shadow: rgb(0 0 0 / 0.8);
+}
+
+@layer base {
+  html { scroll-behavior: smooth; color-scheme: dark; }
+  body {
+    @apply bg-bg text-neutral-400 font-sans antialiased;
+    /* Guard against stray sideways scrolling on phones; `clip` (unlike `hidden`) keeps sticky positioning working. */
+    overflow-x: clip;
+    font-optical-sizing: auto;
+    font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+    text-rendering: optimizeLegibility;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  h1 { letter-spacing: -0.045em; }
+  p, li { text-wrap: pretty; }
+  strong { font-weight: 600; }
+  button, input, textarea { font-family: inherit; }
+  ::selection { @apply bg-white text-black; }
+}
+
+/* Cursor-proximity sheen: --mx/--my/--go are set from App */
+.gloss { position: relative; isolation: isolate; }
+.gloss::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1; /* sit under the content, above the element's own background */
+  background: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), var(--sheen, rgb(255 255 255 / 0.08)), transparent 65%);
+  opacity: var(--go, 0);
+  transition: opacity 0.3s ease;
+}
+
+/* Light mode palette: #F6F4ED background, #CFE3F3 accent, #1E2F3D text.
+   Every grey is a blend of these three so the existing utilities stay on-palette. */
+html.light {
+  color-scheme: light;
+  --color-bg: #f6f4ed;
+  --color-white: #1e2f3d;
+  --color-black: #f6f4ed;
+  --color-neutral-200: color-mix(in srgb, #1e2f3d 92%, #f6f4ed);
+  --color-neutral-300: color-mix(in srgb, #1e2f3d 84%, #f6f4ed);
+  --color-neutral-400: color-mix(in srgb, #1e2f3d 72%, #f6f4ed);
+  --color-neutral-500: color-mix(in srgb, #1e2f3d 62%, #f6f4ed);
+  --color-neutral-600: color-mix(in srgb, #1e2f3d 48%, #f6f4ed);
+  /* Graph levels and status light: soft blue to deep blue-grey */
+  --color-emerald-900: #cfe3f3;
+  --color-emerald-700: color-mix(in srgb, #cfe3f3 65%, #1e2f3d);
+  --color-emerald-500: color-mix(in srgb, #cfe3f3 35%, #1e2f3d);
+  --color-emerald-400: #1e2f3d;
+  /* Form errors: a deeper red that stays legible on the cream background */
+  --color-red-400: #b42318;
+  --cell-empty: color-mix(in srgb, #1e2f3d 9%, #f6f4ed);
+  --card: color-mix(in srgb, #cfe3f3 18%, #f6f4ed);
+  --grad-from: rgb(207 227 243 / 0.55);
+  --grad-to: rgb(207 227 243 / 0.08);
+  --card-shadow: rgb(30 47 61 / 0.16);
+  --sheen: rgb(207 227 243 / 0.45);
+}
+/* Soft blue wash at the top of the page */
+html.light body { background-image: radial-gradient(1100px 520px at 50% -12%, rgb(207 227 243 / 0.55), transparent 70%); background-repeat: no-repeat; }
+html.light .status-glow { background-color: #cfe3f3; }
+html.light .status-core { box-shadow: 0 0 4px #cfe3f3; }
+
+.theme-icon { animation: theme-in 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+@keyframes theme-in {
+  from { opacity: 0; transform: rotate(-90deg) scale(0.5); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Availability light: soft breathing halo */
+.status-glow { animation: status-breathe 3.5s ease-in-out infinite; }
+@keyframes status-breathe {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+[data-magnetic] { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
+
+.role-word { position: relative; }
+.role-char {
+  --snap-x: 0.35em;
+  --snap-y: -0.7em;
+  --snap-r: 10deg;
+  --snap-bottom-x: -0.2em;
+  --snap-bottom-y: 0.55em;
+  --snap-bottom-r: -8deg;
+  position: relative;
+  display: inline-block;
+  animation:
+    role-type 1ms step-end var(--type-delay) both,
+    role-snap 900ms cubic-bezier(0.4, 0, 0.2, 1) var(--snap-delay) forwards;
+}
+.role-char::before,
+.role-char::after {
+  content: attr(data-character);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  animation-duration: 900ms;
+  animation-delay: var(--snap-delay);
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-fill-mode: both;
+}
+.role-char::before {
+  clip-path: polygon(0 0, 100% 0, 88% 48%, 8% 56%);
+  animation-name: role-fragment-top;
+}
+.role-char::after {
+  clip-path: polygon(8% 56%, 88% 48%, 100% 100%, 0 100%);
+  animation-name: role-fragment-bottom;
+}
+.role-char:nth-child(5n + 2) { --snap-x: -0.5em; --snap-y: -0.35em; --snap-r: -14deg; --snap-bottom-x: 0.3em; }
+.role-char:nth-child(5n + 3) { --snap-x: 0.2em; --snap-y: 0.65em; --snap-r: 8deg; --snap-bottom-y: -0.4em; }
+.role-char:nth-child(5n + 4) { --snap-x: -0.25em; --snap-y: 0.45em; --snap-r: -8deg; --snap-bottom-x: 0.45em; }
+.role-char:nth-child(5n + 5) { --snap-x: 0.55em; --snap-y: -0.2em; --snap-r: 16deg; --snap-bottom-r: 12deg; }
+.role-cursor {
+  width: 1px;
+  height: 1.05em;
+  margin-left: 0.2em;
+  align-self: center;
+  background: currentColor;
+  animation:
+    role-cursor-blink 700ms steps(1, end) infinite,
+    role-snap 500ms ease var(--snap-delay) forwards;
+}
+@keyframes role-type {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+@keyframes role-cursor-blink {
+  0%, 48% { opacity: 1; }
+  49%, 100% { opacity: 0; }
+}
+@keyframes role-snap {
+  0% { opacity: 1; filter: blur(0); transform: none; }
+  35% { opacity: 0.75; }
+  100% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translate(var(--snap-x), var(--snap-y)) rotate(var(--snap-r)) scale(0.78);
+  }
+}
+@keyframes role-fragment-top {
+  0%, 2% { opacity: 0; transform: none; }
+  3% { opacity: 0.75; }
+  100% {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translate(var(--snap-x), var(--snap-y)) rotate(var(--snap-r));
+  }
+}
+@keyframes role-fragment-bottom {
+  0%, 2% { opacity: 0; transform: none; }
+  3% { opacity: 0.55; }
+  100% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate(var(--snap-bottom-x), var(--snap-bottom-y)) rotate(var(--snap-bottom-r));
+  }
+}
+
+/* Phones: keep the typing, swap the blurred shatter for a plain fade (far cheaper to paint). */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .role-char {
+    animation:
+      role-type 1ms step-end var(--type-delay) both,
+      role-fade 520ms ease var(--snap-delay) forwards;
+  }
+  .role-char::before, .role-char::after { display: none; }
+  .role-cursor {
+    animation:
+      role-cursor-blink 700ms steps(1, end) infinite,
+      role-fade 400ms ease var(--snap-delay) forwards;
+  }
+}
+@keyframes role-fade {
+  to { opacity: 0; transform: translateY(-0.18em); }
+}
+@media (max-width: 639px) {
+  html { -webkit-tap-highlight-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .role-char, .role-char::before, .role-char::after, .role-cursor, .theme-icon, .status-glow { animation: none; }
+  .role-char { visibility: visible; }
+  .role-char::before, .role-char::after, .role-cursor { display: none; }
+}
+
+/* Skill tile logo: springy pop + soft brand glow on hover (mouse) or tap (touch) */
+.skill-icon { transition: filter 0.3s ease; }
+@media (hover: hover) {
+  .skill:hover .skill-icon {
+    animation: icon-pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 55%, transparent));
+  }
+}
+.skill.tapped .skill-icon {
+  animation: icon-tap 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand) 55%, transparent));
+}
+@keyframes icon-pop {
+  0% { transform: scale(1) rotate(0); }
+  35% { transform: scale(1.28) rotate(-10deg); }
+  65% { transform: scale(0.96) rotate(6deg); }
+  100% { transform: scale(1.12) rotate(0); }
+}
+@keyframes icon-tap {
+  0%, 100% { transform: scale(1) rotate(0); }
+  35% { transform: scale(1.28) rotate(-10deg); }
+  65% { transform: scale(0.96) rotate(6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skill:hover .skill-icon, .skill.tapped .skill-icon { animation: none; }
+}

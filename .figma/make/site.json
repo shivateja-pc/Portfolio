@@ -1,0 +1,11 @@
+{
+  "title": "Shiva Teja Rasakatla — Developer & AI/ML Enthusiast",
+  "description": "Portfolio of Shiva Teja Rasakatla, a developer and B.Tech AI & Data Science student building thoughtful web, software, and AI experiences.",
+  "robots": {
+    "index": true
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
