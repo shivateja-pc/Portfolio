@@ -1336,7 +1336,7 @@ function About() {
         <li className="flex gap-4 max-sm:gap-3">
           <span aria-hidden className="mt-[0.7em] size-1.5 shrink-0 rounded-full bg-neutral-500" />
           <span>
-            Hi, I'm a <strong className="font-medium text-white">B.Tech student specializing in AI &amp; Data Science</strong>,
+            Hi, I'm a <strong className="font-medium text-white">B.Tech student specializing in CSE(AI &amp; ML)</strong>,
             interested in building useful software that combines thoughtful design, solid engineering, and intelligent
             technology.
           </span>
