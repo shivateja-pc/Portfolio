@@ -1471,6 +1471,8 @@ function EmailLine({ className = '' }: { className?: string }) {
 type ContactForm = { name: string; contact: string; message: string }
 type ContactErrors = Partial<Record<keyof ContactForm, string>>
 const FIELDS = ['name', 'contact', 'message'] as const
+const EMPTY_CONTACT_FORM: ContactForm = { name: '', contact: '', message: '' }
+const CONTACT_TIMEOUT_MS = 15_000
 
 function validateContact(f: ContactForm): ContactErrors {
   const errors: ContactErrors = {}
@@ -1478,8 +1480,8 @@ function validateContact(f: ContactForm): ContactErrors {
   const c = f.contact.trim()
   const validContact = c.includes('@')
     ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)
-    : /^\+?[\d\s().-]+$/.test(c) && c.replace(/\D/g, '').length >= 7
-  if (c && !validContact) errors.contact = 'Enter a valid email address or phone number.'
+    : /^\+?[\d\s().-]+$/.test(c) && /^\d{7,15}$/.test(c.replace(/\D/g, ''))
+  if (!validContact) errors.contact = 'Enter a valid email address or phone number.'
   const m = f.message.trim()
   if (!m) errors.message = 'Please write a short message.'
   else if (m.length < 10) errors.message = 'Add a little more detail (at least 10 characters).'
@@ -1487,15 +1489,33 @@ function validateContact(f: ContactForm): ContactErrors {
 }
 
 function Contact({ onBack }: { onBack: () => void }) {
-  const [form, setForm] = useState<ContactForm>({ name: '', contact: '', message: '' })
+  const [form, setForm] = useState<ContactForm>(EMPTY_CONTACT_FORM)
   const [errors, setErrors] = useState<ContactErrors>({})
   const [tried, setTried] = useState(false)
   const [sent, setSent] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const request = useRef<AbortController | null>(null)
+  const successHeading = useRef<HTMLHeadingElement>(null)
+  const focusName = useRef(false)
   const refs = {
     name: useRef<HTMLInputElement>(null),
     contact: useRef<HTMLInputElement>(null),
     message: useRef<HTMLTextAreaElement>(null),
   }
+  const nameInput = refs.name
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
+  }, [])
+  useEffect(() => {
+    if (sent) successHeading.current?.focus()
+    else if (focusName.current) {
+      focusName.current = false
+      nameInput.current?.focus()
+    }
+  }, [sent, nameInput])
+
   // max-sm:text-base keeps inputs at 16px so iOS doesn't zoom the page on focus.
   const field = (key: keyof ContactForm) =>
     `w-full rounded-lg border bg-white/[0.02] px-4 py-3 text-sm text-white outline-none transition-colors max-sm:py-3.5 max-sm:text-base ${
@@ -1503,6 +1523,8 @@ function Contact({ onBack }: { onBack: () => void }) {
     }`
   const a11y = (key: keyof ContactForm) => ({
     id: `cf-${key}`,
+    required: true,
+    readOnly: sending,
     'aria-invalid': Boolean(errors[key]),
     'aria-describedby': errors[key] ? `cf-${key}-error` : undefined,
   })
@@ -1512,8 +1534,10 @@ function Contact({ onBack }: { onBack: () => void }) {
     // After the first attempt, re-check while typing so errors clear as soon as they're fixed.
     if (tried) setErrors(validateContact(next))
   }
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (request.current) return
+    setSendError('')
     const found = validateContact(form)
     setTried(true)
     setErrors(found)
@@ -1522,9 +1546,48 @@ function Contact({ onBack }: { onBack: () => void }) {
       refs[first].current?.focus()
       return
     }
-    const body = `${form.message.trim()}\n\n${form.name.trim()}${form.contact.trim() ? ` · ${form.contact.trim()}` : ''}`
-    window.location.href = `mailto:${EMAIL}?subject=${encodeURIComponent(`Hello from ${form.name.trim()}`)}&body=${encodeURIComponent(body)}`
-    setSent(true)
+    const fallback = 'Couldn’t send your message. Please try again or email me directly.'
+    if (new FormData(e.currentTarget).has('botcheck')) {
+      setSendError(fallback)
+      return
+    }
+    const controller = new AbortController()
+    request.current = controller
+    setSending(true)
+    const timeout = window.setTimeout(() => controller.abort(), CONTACT_TIMEOUT_MS)
+    const contact = form.contact.trim()
+    try {
+      const response = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          access_key: '63867dc8-0d1b-4bf5-ad21-864fd1f43b83',
+          subject: 'New Message from Shiva Teja Portfolio',
+          name: form.name.trim(),
+          ...(contact.includes('@') ? { email: contact } : { phone: contact }),
+          message: form.message.trim(),
+        }),
+        signal: controller.signal,
+      })
+      const data = response.ok ? await response.json() : null
+      if (request.current !== controller) return
+      if (controller.signal.aborted || data?.success !== true) throw new Error('Submission not confirmed')
+      setForm(EMPTY_CONTACT_FORM)
+      setErrors({})
+      setTried(false)
+      setSent(true)
+    } catch {
+      if (request.current !== controller) return
+      setSendError(controller.signal.aborted
+        ? 'The request timed out. Delivery wasn’t confirmed. You can try again or email me directly.'
+        : fallback)
+    } finally {
+      window.clearTimeout(timeout)
+      if (request.current === controller) {
+        request.current = null
+        setSending(false)
+      }
+    }
   }
   const errorText = (key: keyof ContactForm) =>
     errors[key] && (
@@ -1546,21 +1609,24 @@ function Contact({ onBack }: { onBack: () => void }) {
       <h1 className="mt-8 text-4xl font-medium tracking-tight text-white md:text-5xl max-sm:mt-4 max-sm:text-[clamp(2.25rem,10vw,2.75rem)]">Let's talk</h1>
       <p className="mt-3 max-sm:text-[15px] max-sm:leading-relaxed">Tell me about your project, idea or role. I usually reply within a day or two.</p>
       {sent ? (
-        <div role="status" className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] p-6 max-sm:mt-8 max-sm:p-5">
+        <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] p-6 max-sm:mt-8 max-sm:p-5">
           <div className="flex items-center gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-emerald-400">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-emerald-400 motion-safe:transition-[scale,opacity] motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:scale-75 motion-safe:starting:opacity-0">
               <Check className="size-4" />
             </span>
-            <h2 className="text-xl font-medium tracking-tight text-white">Your message is ready to send</h2>
+            <h2 ref={successHeading} tabIndex={-1} aria-describedby="cf-success-description" className="scroll-mt-20 rounded-sm text-xl font-medium tracking-tight text-white focus-visible:outline-2 focus-visible:outline-offset-4">
+              Message sent successfully.
+            </h2>
           </div>
-          <p className="mt-4 text-sm leading-relaxed">
-            Your email app should have opened with everything filled in. Just press send and I'll get back to you soon.
+          <p id="cf-success-description" className="mt-4 text-sm leading-relaxed">
+            Thanks for reaching out. I'll get back to you soon.
           </p>
-          <p className="mt-5 text-sm text-neutral-500">Nothing opened? Email me directly:</p>
-          <EmailLine className="mt-2" />
-          <div className="mt-7 flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:gap-2.5">
-            <Button mobile="full" onClick={() => setSent(false)}>
-              Edit message
+          <div className="mt-7 flex flex-wrap gap-2 max-sm:flex-col max-sm:gap-2.5 [&_button]:min-h-11 [&_button]:focus-visible:outline-2 [&_button]:focus-visible:outline-offset-4">
+            <Button mobile="full" onClick={() => {
+              focusName.current = true
+              setSent(false)
+            }}>
+              Send another message
             </Button>
             <Button primary mobile="full" onClick={onBack}>
               Back to portfolio
@@ -1569,6 +1635,7 @@ function Contact({ onBack }: { onBack: () => void }) {
         </div>
       ) : (
       <form onSubmit={submit} noValidate className="mt-10 grid gap-4 sm:grid-cols-2 max-sm:mt-8">
+        <input type="checkbox" name="botcheck" hidden tabIndex={-1} autoComplete="off" />
         <div>
           <label htmlFor="cf-name" className={label}>
             Name
@@ -1585,7 +1652,7 @@ function Contact({ onBack }: { onBack: () => void }) {
         </div>
         <div>
           <label htmlFor="cf-contact" className={label}>
-            Email or phone <span className="font-normal text-neutral-600">(optional)</span>
+            Email or phone
           </label>
           <input
             ref={refs.contact}
@@ -1598,6 +1665,16 @@ function Contact({ onBack }: { onBack: () => void }) {
           {errorText('contact')}
         </div>
         <div className="sm:col-span-2">
+          <div role="alert">
+            {sendError && (
+              <div className="mb-4 rounded-lg border border-red-400/25 bg-red-400/[0.06] px-3.5 py-2.5 text-sm text-red-400">
+                <p>{sendError}</p>
+                <a href={`mailto:${EMAIL}`} className="inline-flex min-h-11 items-center break-all rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+                  {EMAIL}
+                </a>
+              </div>
+            )}
+          </div>
           <label htmlFor="cf-message" className={label}>
             Message
           </label>
@@ -1623,12 +1700,18 @@ function Contact({ onBack }: { onBack: () => void }) {
           <span data-magnetic className="inline-block max-sm:block">
             <button
               type="submit"
-              className="gloss inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm text-black transition-colors hover:bg-neutral-200 max-sm:h-12 max-sm:w-full max-sm:justify-center max-sm:active:bg-neutral-200"
+              disabled={sending}
+              className="gloss inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm text-black transition-colors enabled:hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:cursor-wait max-sm:h-12 max-sm:w-full max-sm:justify-center max-sm:enabled:active:bg-neutral-200"
             >
-              Send message <Arrow />
+              {sending ? (
+                <>
+                  Sending...
+                  <span aria-hidden className="size-3.5 rounded-full border-2 border-current/25 border-t-current motion-safe:animate-spin" />
+                </>
+              ) : <>Send message <Arrow /></>}
             </button>
           </span>
-          <p className="mt-3 text-xs text-neutral-600 max-sm:text-center">Opens your email client with the message prefilled.</p>
+          <span role="status" className="sr-only">{sending ? 'Sending message.' : ''}</span>
         </div>
       </form>
       )}
